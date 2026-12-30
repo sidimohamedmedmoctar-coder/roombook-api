@@ -65,3 +65,21 @@ stages:
               steps:
                 - script: java -jar $(Pipeline.Workspace)/app/roombook-api-1.0.0-SNAPSHOT.jar
                   displayName: Lancer l'application
+  
+  - stage: Image
+    displayName: Image Docker
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Docker
+        steps:
+          - task: Docker@2
+            displayName: Construire et publier l'image
+            inputs:
+              command: buildAndPush
+              containerRegistry: dockerhub-connexion
+              repository: sidmhamed/roombook-api-java
+              Dockerfile: Dockerfile
+              tags: |
+                $(Build.BuildId)
+                latest
