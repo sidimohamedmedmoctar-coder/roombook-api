@@ -9,6 +9,43 @@ on:
 
 jobs:
   build:
+    name: Build (${{ matrix.os }}, Java ${{ matrix.java }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        java: ["17", "21"]
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer le JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Build et tests
+        run: mvn -B -ntp clean verify
+
+      - name: Résumé des tests
+        if: always()
+        shell: bash
+        run: |
+          echo "## Résultats des tests" >> "$GITHUB_STEP_SUMMARY"
+          grep -h "Tests run" target/surefire-reports/*.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Conserver les rapports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-${{ matrix.os }}-java${{ matrix.java }}
+          path: target/surefire-reports/
+
+  package:
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code
@@ -23,16 +60,20 @@ jobs:
 
       - name: Build et tests
         run: mvn -B -ntp clean verify
-      
-      - name: Résumé des tests
-        if: always()
-        run: |
-          echo "## Résultats des tests" >> "$GITHUB_STEP_SUMMARY"
-          grep -h "Tests run" target/surefire-reports/*.txt >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Conserver les rapports
-        if: always()
+      - name: Couverture dans le résumé
+        run: |
+          COUV=$(awk -F, 'NR>1 {m+=$8; c+=$9} END {printf "%.1f", 100*c/(m+c)}' target/site/jacoco/jacoco.csv)
+          echo "### Couverture des lignes : ${COUV} %" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier le JAR
         uses: actions/upload-artifact@v4
         with:
-          name: rapports-tests
-          path: target/surefire-reports/
+          name: app
+          path: target/*.jar
+
+      - name: Publier le rapport de couverture
+        uses: actions/upload-artifact@v4
+        with:
+          name: couverture
+          path: target/site/jacoco/
